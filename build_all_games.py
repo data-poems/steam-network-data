@@ -2,6 +2,9 @@
 Extract ALL Steam games from 2005+ into a compact JSON for the multi-view visualization.
 Uses packed arrays for minimal file size.
 
+Legacy ten-field format, incompatible with the published nine-field catalog.
+Requires an explicit output path and never replaces an existing file.
+
 Output format:
 {
   "ratings": ["Overwhelmingly Positive", "Very Positive", ...],  // rating index lookup
@@ -10,12 +13,13 @@ Output format:
 }
 """
 
+import argparse
 import csv
 import json
+import os
 from pathlib import Path
 
-DATA_DIR = Path('/home/coolhand/html/datavis/data_trove/entertainment/gaming')
-OUTPUT = Path(__file__).parent / 'steam_all_2005.json'
+DATA_DIR = Path(os.environ.get('STEAM_DATA_DIR', 'raw_data'))
 
 MIN_YEAR = 2005
 
@@ -33,6 +37,15 @@ RATING_ORDER = [
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, required=True,
+                        help='New file for the legacy ten-field catalog')
+    args = parser.parse_args()
+    output_path = args.output
+    published_catalog = Path(__file__).parent / 'steam_all_2005.json'
+    if output_path.resolve() == published_catalog.resolve() or output_path.exists():
+        parser.error('choose a new output file outside the published catalog path')
+
     rating_to_idx = {r: i for i, r in enumerate(RATING_ORDER)}
     games = []
 
@@ -84,11 +97,11 @@ def main():
         }
     }
 
-    with open(OUTPUT, 'w') as f:
+    with open(output_path, 'x') as f:
         json.dump(output, f, separators=(',', ':'))
 
-    size_kb = OUTPUT.stat().st_size / 1024
-    print(f'Exported {len(games)} games to {OUTPUT}')
+    size_kb = output_path.stat().st_size / 1024
+    print(f'Exported {len(games)} games to {output_path}')
     print(f'File size: {size_kb:.1f} KB')
     print(f'Year range: {min(years)}-{max(years)}')
 

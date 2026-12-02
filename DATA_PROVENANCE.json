@@ -1,5 +1,5 @@
 {
-  "verified_on": "2026-09-14",
+  "verified_on": "2026-12-02",
   "available_files": [
     {
       "github_path": "steam_network.json",
@@ -14,8 +14,8 @@
     {
       "github_path": "steam_all_2005.json",
       "huggingface_path": "steam_all_2005.json",
-      "bytes": 6482810,
-      "sha256": "c866646dc9918fddc64c63a181516f7f9c9bcb901591bc1fb26238a1c82b9b23",
+      "bytes": 6482765,
+      "sha256": "9c5da7fbff67d94884d8a927c8dc1e15d7991713c351e297f3233feae86aca49",
       "records": 82928,
       "fields_per_record": 9
     },

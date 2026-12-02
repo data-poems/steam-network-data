@@ -1,9 +1,10 @@
 """
-Full co-review network crunch from artermiloff Steam Reviews 2024 dataset.
+Less-filtered co-review network build from artermiloff Steam Reviews 2024 dataset.
 
-Same pipeline as build_network_v2.py but with relaxed filters to preserve
-the complete co-review topology. Outputs steam_network_full.json alongside
-the existing filtered steam_network.json.
+Same pipeline as build_network_v2.py but with relaxed filters. Reviewer caps,
+partial user/edge pruning, and a minimum shared-review threshold still discard
+information, so this does not preserve complete co-review topology. Outputs
+steam_network_full.json alongside the existing filtered steam_network.json.
 
 Changes from v2:
   - MIN_GAME_REVIEWS: 50 -> 10 (include smaller games)
@@ -19,6 +20,7 @@ The visualization can filter at load time.
 
 import csv
 import json
+import os
 import gc
 import sys
 import time
@@ -29,15 +31,15 @@ import re
 
 # -- Configuration ----------------------------------------------------------
 
-DATA_DIR = Path('/home/coolhand/html/datavis/data_trove/entertainment/gaming')
+DATA_DIR = Path(os.environ.get('STEAM_DATA_DIR', 'raw_data'))
 REVIEWS_DIR = DATA_DIR / 'reviews_2024' / 'SteamReviews2024'
 ENRICHED_CSV = DATA_DIR / 'enriched' / 'games.csv'
 OUTPUT = Path(__file__).parent / 'steam_network_full.json'
 
 MIN_YEAR = 2005
-MIN_SHARED = 2            # Down from 5 — keep weaker connections
-MAX_USER_GAMES = 250      # Up from 75 — preserve more per-user signal
-MIN_GAME_REVIEWS = 10     # Down from 50 — include smaller games
+MIN_SHARED = 2            # Down from 5: keep weaker connections
+MAX_USER_GAMES = 250      # Up from 75: retain more per-user signal
+MIN_GAME_REVIEWS = 10     # Down from 50: include smaller games
 PRUNE_INTERVAL = 5000     # Prune single-game users every N files
 STEAMID_COL = 14
 
@@ -241,7 +243,7 @@ def build_edge_weights(user_games, id_to_reviews_int):
 
 
 def apply_min_shared_filter(edge_weights):
-    """Apply only MIN_SHARED floor — no TOP_K neighbor cap."""
+    """Apply only MIN_SHARED floor, with no TOP_K neighbor cap."""
     t0 = time.time()
     print(f"\nFiltering edges (MIN_SHARED={MIN_SHARED}, no TOP_K cap)...")
 
@@ -313,7 +315,7 @@ def build_output(final_edges, game_meta):
         'nodes': nodes,
         'links': links,
         'meta': {
-            'description': 'Steam co-review network — FULL crunch (128M reviews, 2012-2024)',
+            'description': 'Steam co-review network (less-filtered build; reviewer caps and pruning apply)',
             'node_count': len(nodes),
             'link_count': len(links),
             'min_edge_weight': min_w,
@@ -330,7 +332,7 @@ def build_output(final_edges, game_meta):
 def main():
     t_start = time.time()
     print("=" * 60)
-    print("Steam Co-Review Network — FULL CRUNCH")
+    print("Steam Co-Review Network: Less-Filtered Build")
     print(f"MIN_SHARED={MIN_SHARED}, MAX_USER_GAMES={MAX_USER_GAMES}, "
           f"MIN_GAME_REVIEWS={MIN_GAME_REVIEWS}, TOP_K=disabled")
     print("=" * 60)
