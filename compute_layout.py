@@ -8,13 +8,15 @@ Two-phase layout:
            around their genre's hub while cross-genre edges pull
            related clusters toward each other.
 
-Also produces a trimmed steam_network.json for browser visualization
+Optionally produces a trimmed network for browser visualization
 (filters to edges >= MIN_WEIGHT, removes isolated nodes).
 
 Usage:
-    python3 compute_layout.py [--full-only]   # --full-only skips trimmed network output
+    python3 compute_layout.py --layout-output layout.json
+    python3 compute_layout.py --input graph.json --layout-output layout.json --network-output trimmed.json
 """
 
+import argparse
 import json
 import math
 import time
@@ -22,27 +24,16 @@ import sys
 from pathlib import Path
 from collections import Counter, defaultdict
 
-try:
-    import networkx as nx
-    import numpy as np
-    from networkx.algorithms import community
-except ImportError:
-    print("ERROR: networkx and numpy required.")
-    print("  pip install networkx numpy")
-    sys.exit(1)
-
 # ── Config ──────────────────────────────────────────────────────────
 HERE = Path(__file__).parent
-NETWORK_FULL = HERE / 'steam_network_full.json'
-NETWORK_VIZ = HERE / 'steam_network.json'
-LAYOUT_OUT = HERE / 'steam_force_layout.json'
+DEFAULT_INPUT = HERE / 'steam_network.json'
 
-# Edge weight threshold — edges below this are excluded from viz + layout
+# Edge weight threshold: edges below this are excluded from viz + layout
 MIN_WEIGHT = 40
 
 # Layout parameters
 ITERATIONS = 100        # More iterations for better genre separation
-K_SPRING = 0.8          # Spring constant — higher = more spread within clusters
+K_SPRING = 0.8          # Spring constant: higher = more spread within clusters
 SEED = 42
 
 # Genre layout circle radius (in layout units, normalized later)
@@ -52,19 +43,59 @@ GENRE_CIRCLE_RADIUS = 4.0
 MIN_GENRE_SIZE = 15
 
 
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--input', type=Path, default=DEFAULT_INPUT,
+                        help='Input graph JSON (default: steam_network.json beside this script)')
+    parser.add_argument('--layout-output', type=Path, required=True,
+                        help='Explicit destination for layout JSON; replaces this file if it exists')
+    parser.add_argument('--network-output', type=Path,
+                        help='Optional destination for trimmed graph JSON; replaces this file if it exists')
+    parser.add_argument('--full-only', action='store_true',
+                        help='Skip trimmed graph output (also the default)')
+    args = parser.parse_args(argv)
+    if args.full_only and args.network_output:
+        parser.error('--full-only cannot be combined with --network-output')
+    paths = [args.input, args.layout_output]
+    if args.network_output:
+        paths.append(args.network_output)
+    if len({path.resolve() for path in paths}) != len(paths):
+        parser.error('input, layout output, and network output must be different files')
+    return parser, args
+
+
+def load_network(path):
+    with open(path, encoding='utf-8') as f:
+        if f.readline(200).strip() == 'version https://git-lfs.github.com/spec/v1':
+            raise ValueError(f'{path} is a Git LFS pointer, not graph JSON; use steam_network.json')
+        f.seek(0)
+        return json.load(f)
+
+
 def main():
-    full_only = '--full-only' in sys.argv
+    parser, args = parse_args()
 
     t0 = time.time()
     print("=" * 60)
-    print("Steam Network — Genre-Aware Layout Generator")
+    print("Steam Network: Genre-Aware Layout Generator")
     print("=" * 60)
 
-    # 1. Load full network
-    source = NETWORK_FULL if NETWORK_FULL.exists() else NETWORK_VIZ
+    # 1. Load the selected network
+    source = args.input
     print(f"\n[1/7] Loading network from {source.name}...")
-    with open(source) as f:
-        data = json.load(f)
+    try:
+        data = load_network(source)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+
+    try:
+        import networkx as nx
+        import numpy as np
+        from networkx.algorithms import community
+    except ImportError:
+        print('ERROR: layout dependencies required: networkx, numpy, scipy.')
+        print('  python3 -m pip install networkx numpy scipy')
+        sys.exit(1)
 
     nodes = data['nodes']
     links = data['links']
@@ -276,14 +307,14 @@ def main():
         layout_output['positions'][node_id] = [round(nx_val, 6), round(ny_val, 6)]
         layout_output['communities'][node_id] = node_community[node_idx]
 
-    with open(LAYOUT_OUT, 'w') as f:
+    with open(args.layout_output, 'w') as f:
         json.dump(layout_output, f, separators=(',', ':'))
 
-    layout_size = LAYOUT_OUT.stat().st_size / (1024 * 1024)
-    print(f"  Layout: {LAYOUT_OUT.name} ({layout_size:.1f} MB, {G.number_of_nodes():,} positions)")
+    layout_size = args.layout_output.stat().st_size / (1024 * 1024)
+    print(f"  Layout: {args.layout_output.name} ({layout_size:.1f} MB, {G.number_of_nodes():,} positions)")
 
     # Write trimmed network for browser visualization
-    if not full_only:
+    if args.network_output:
         # Build index mapping: old node index → new node index
         old_to_new = {}
         trimmed_nodes = []
@@ -317,11 +348,11 @@ def main():
             }
         }
 
-        with open(NETWORK_VIZ, 'w') as f:
+        with open(args.network_output, 'w') as f:
             json.dump(trimmed_data, f, separators=(',', ':'))
 
-        viz_size = NETWORK_VIZ.stat().st_size / (1024 * 1024)
-        print(f"  Network: {NETWORK_VIZ.name} ({viz_size:.1f} MB, {len(trimmed_nodes):,} nodes, {len(trimmed_links):,} links)")
+        viz_size = args.network_output.stat().st_size / (1024 * 1024)
+        print(f"  Network: {args.network_output.name} ({viz_size:.1f} MB, {len(trimmed_nodes):,} nodes, {len(trimmed_links):,} links)")
 
     elapsed = time.time() - t0
     print(f"\n{'=' * 60}")

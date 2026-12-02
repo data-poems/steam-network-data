@@ -23,13 +23,13 @@ are not all graph nodes.
 
 ## Available files
 
-Counts and SHA-256 checksums were verified on September 14, 2026. The data bytes
-are unchanged by this documentation correction.
+Counts and SHA-256 checksums were verified on December 2, 2026. Three contact
+email values in catalog developer fields are replaced with `[redacted]`.
 
 | Artifact | GitHub filename | Hugging Face filename | Contents | Bytes |
 |---|---|---|---|---:|
 | Filtered graph | `steam_network.json` | `steam_network_full.json` | 25,996 nodes; 861,232 links | 42,249,061 |
-| Game catalog | `steam_all_2005.json` | `steam_all_2005.json` | 82,928 packed game records, 2005–2025 | 6,482,810 |
+| Game catalog | `steam_all_2005.json` | `steam_all_2005.json` | 82,928 packed game records, 2005–2025 | 6,482,765 |
 | Stored layout | `steam_force_layout.json` | `steam_force_layout.json` | 8,905 positions keyed by game ID | 257,523 |
 
 The Hugging Face filename `steam_network_full.json` is a historical name for the
@@ -43,8 +43,9 @@ The graph's SHA-256 is:
 ```
 
 `SHA256SUMS` covers the available data files using this platform's filenames.
-`DATA_PROVENANCE.json` records the cross-platform names, checksums, measured
-counts, and the identity of the unavailable historical object.
+`DATA_PROVENANCE.json` records the platform filenames, local checksums, measured
+counts, and the identity of the unavailable historical object. Mirror contents
+have not been verified against this revision.
 
 ### Unavailable historical full graph
 
@@ -129,21 +130,73 @@ Exact historical input revision hashes are not recorded in this repository.
 The graph and catalog are derived outputs; downloading a newer upstream
 snapshot would create a new version, not recover the missing historical object.
 
-The Python files preserve the processing approach. They require external raw
-review CSVs and enriched metadata at the paths configured in each script:
+The Python files preserve the processing approach. The catalog and network
+builders use Python's standard library and require external raw CSV inputs.
+`STEAM_DATA_DIR` selects the input directory, defaulting to `raw_data/` relative
+to the working directory. Its expected contents are:
+
+```text
+raw_data/
+  games.csv                         # Legacy ten-field builder only
+  enriched/games.csv                # Catalog and network builders
+  reviews_2024/SteamReviews2024/     # Per-game review CSVs
+```
+
+From the repository directory, after supplying the inputs:
+
+```sh
+STEAM_DATA_DIR=raw_data python3 build_network_v2.py
+STEAM_DATA_DIR=raw_data python3 enrich_data.py
+```
+
+These commands replace `steam_network.json` and `steam_all_2005.json` in the
+repository. A rebuild uses the supplied raw values and does not preserve manual
+redactions in published files; review developer fields before distributing it.
 
 - `build_network_v2.py`: filtered co-review construction.
 - `enrich_data.py`: nine-field catalog construction and graph enrichment.
 - `build_network_full.py`: a less-filtered historical build; its missing output
   has not been reconstructed and its processing still includes caps/pruning.
-- `compute_layout.py`: layout and optional graph trimming; review its input and
-  output paths before running because it can overwrite a network file.
+- `compute_layout.py`: layout and optional graph trimming, with explicit output
+  paths and `steam_network.json` as the default input. LFS pointers are rejected.
 - `build_all_games.py`: legacy ten-field catalog writer, incompatible with the
-  current packed catalog and notebook; do not use it to replace this catalog.
+  current packed catalog and notebook. It requires `--output` pointing to a new
+  file and refuses the published catalog path.
 
-The raw review corpus is not included. No new graph was generated for this
-correction. Schema and checksum checks establish the distributed artifact's
-identity and internal consistency, not the accuracy of every upstream record.
+### Notebook and layout
+
+For notebook analysis, create an environment and install the packages imported
+by the notebook plus Jupyter:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install jupyter pandas matplotlib numpy
+jupyter notebook steam_analysis.ipynb
+```
+
+The layout script uses NetworkX and NumPy, with SciPy for the spring layout of
+larger graphs. In the activated environment:
+
+```sh
+python3 -m pip install networkx numpy scipy
+python3 compute_layout.py --layout-output layout.json
+```
+
+To select an input and also write a trimmed graph:
+
+```sh
+python3 compute_layout.py --input steam_network.json --layout-output layout.json --network-output trimmed.json
+```
+
+Output files are replaced only at the explicitly supplied paths; input and
+output paths must differ. `--full-only` remains available to explicitly skip
+trimmed output. The published graph can take substantial time and memory to
+lay out, and the result is not an exact rebuild of the stored layout.
+
+The raw review corpus is not included. Schema and checksum checks establish the
+distributed artifact's identity and internal consistency, not the accuracy of
+every upstream record.
 
 ## Distribution
 
@@ -151,9 +204,10 @@ identity and internal consistency, not the accuracy of every upstream record.
 - [Hugging Face: lukeslp/steam-co-review-network](https://huggingface.co/datasets/lukeslp/steam-co-review-network)
 - [Kaggle: lucassteuber/steam-universe-network](https://www.kaggle.com/datasets/lucassteuber/steam-universe-network)
 
-## License and author
+## License
 
-CC-BY-4.0. Retain source attribution and consult each upstream source's terms
-when reusing its original material.
-
-Luke Steuber — [lukesteuber.com](https://lukesteuber.com)
+The repository declares [CC-BY-4.0](LICENSE). The catalog and graph derive from
+the third-party Steam metadata and reviews linked above. Applicable upstream
+redistribution terms and their compatibility with this declaration have not
+been established here. Retain source attribution and check upstream terms
+before redistributing the data.
